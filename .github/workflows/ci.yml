@@ -1,0 +1,81 @@
+name: Build and verify BNBC Android APK
+
+on:
+  push:
+    branches: [main, "version-2", "v2*", "fix/**"]
+  pull_request:
+    branches: [main, "version-2"]
+  workflow_dispatch:
+    inputs:
+      signing:
+        description: "Development builds use a temporary test key. Use original-release only if the original v1 signing secrets are configured."
+        required: true
+        type: choice
+        default: development
+        options:
+          - development
+          - original-release
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate offline code and app logic
+        run: |
+          python scripts/check_content.py
+          node --check assets/app.js
+          node --check assets/sketches.js
+          node test_app.js
+      - name: Generate temporary development key
+        if: github.event_name != 'workflow_dispatch' || inputs.signing != 'original-release'
+        run: python scripts/create_dev_key.py
+      - name: Build and verify development APK
+        if: github.event_name != 'workflow_dispatch' || inputs.signing != 'original-release'
+        run: |
+          python build.py dist/BNBC_Navigator_DEV.apk
+          python tests/verify_apk.py dist/BNBC_Navigator_DEV.apk
+      - name: Upload development APK
+        if: github.event_name != 'workflow_dispatch' || inputs.signing != 'original-release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: BNBC-Navigator-development-test-key
+          path: dist/BNBC_Navigator_DEV.apk
+          if-no-files-found: error
+          retention-days: 14
+      - name: Build and verify original-signature release APK
+        if: github.event_name == 'workflow_dispatch' && inputs.signing == 'original-release'
+        env:
+          RELEASE_KEY_BASE64: ${{ secrets.BNBC_RELEASE_KEY_BASE64 }}
+          RELEASE_CERT_BASE64: ${{ secrets.BNBC_RELEASE_CERT_BASE64 }}
+        run: |
+          set -eu
+          if [ -z "$RELEASE_KEY_BASE64" ] || [ -z "$RELEASE_CERT_BASE64" ]; then
+            echo "Original v1 signing secrets are not configured."
+            exit 1
+          fi
+          umask 077
+          mkdir -p .local-signing
+          trap 'rm -rf .local-signing' EXIT
+          printf '%s' "$RELEASE_KEY_BASE64" | base64 -d > .local-signing/signing-key.pem
+          printf '%s' "$RELEASE_CERT_BASE64" | base64 -d > .local-signing/signing-cert.pem
+          python build.py dist/BNBC_Navigator_RELEASE.apk
+          python tests/verify_apk.py dist/BNBC_Navigator_RELEASE.apk --require-v1-key
+      - name: Upload original-signature APK
+        if: github.event_name == 'workflow_dispatch' && inputs.signing == 'original-release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: BNBC-Navigator-original-signature-release
+          path: dist/BNBC_Navigator_RELEASE.apk
+          if-no-files-found: error
+          retention-days: 14

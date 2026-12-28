@@ -1,0 +1,26 @@
+# Build outputs
+dist/
+build/
+*.apk
+*.aab
+*.zip
+# Private signing materials (never commit)
+.local-signing/
+*.key
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+!certificates/v1-public-cert.pem
+# Private source inputs and regeneration intermediates
+input/
+raw_pages.json
+assets/pages/*.png
+# Tools
+__pycache__/
+*.py[cod]
+.venv/
+node_modules/
+.DS_Store
+Thumbs.db

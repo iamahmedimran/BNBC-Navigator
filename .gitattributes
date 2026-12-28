@@ -1,0 +1,8 @@
+* text=auto
+*.js text eol=lf
+*.py text eol=lf
+*.yml text eol=lf
+*.webp binary
+*.png binary
+*.pdf binary
+*.pem text eol=lf
